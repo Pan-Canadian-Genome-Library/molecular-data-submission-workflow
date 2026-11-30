@@ -68,6 +68,8 @@ process PAYLOAD_GENERATE {
             ${workflow_meta_arg} \
             --data-files ${data_files} \
             --url ${params.file_manager_url} \
+            --clinical_url ${params.clinical_url} \
+            --token ${params.token} \
             --output "${prefix}_payload.json" 2>generation_errors.tmp
 
         GENERATION_EXIT_CODE=\$?
