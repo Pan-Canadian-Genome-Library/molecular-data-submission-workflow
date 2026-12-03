@@ -1,0 +1,252 @@
+{
+      "name": "variantCall",
+      "version": 4,
+      "createdAt": "2026-11-19T16:26:08.863986",
+      "options": {
+        "fileTypes": [
+          "VCF",
+          "TBI"
+        ],
+        "externalValidations": [
+          {
+            "jsonPath": "submitter_experiment_ids",
+            "url": "http://submission.submission.svc.cluster.local/validator/entity/experiment/field/submitter_experiment_id/exists?study={study}&value={value}"
+          }
+        ]
+      },
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "id": "analysisPayload",
+        "type": "object",
+        "definitions": {
+          "common": {
+            "md5": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{32}$"
+            },
+            "submitterId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9\\-\\._]{1,64}$"
+            },
+            "info": {
+              "type": "object"
+            }
+          },
+          "file": {
+            "fileType": {
+              "type": "string"
+            },
+            "fileData": {
+              "type": "object",
+              "required": [
+                "dataType",
+                "fileName",
+                "fileSize",
+                "fileType",
+                "fileAccess",
+                "fileMd5sum"
+              ],
+              "properties": {
+                "dataType": {
+                  "type": "string"
+                },
+                "fileName": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_\\.\\-\\[\\]\\(\\)]+$"
+                },
+                "fileSize": {
+                  "type": "integer",
+                  "min": 0
+                },
+                "fileAccess": {
+                  "type": "string",
+                  "enum": [
+                    "open",
+                    "controlled"
+                  ]
+                },
+                "fileType": {
+                  "$ref": "#/definitions/file/fileType"
+                },
+                "fileMd5sum": {
+                  "$ref": "#/definitions/common/md5"
+                },
+                "info": {
+                  "$ref": "#/definitions/common/info"
+                }
+              }
+            }
+          },
+          "analysisType": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "version": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "required": [
+          "studyId",
+          "analysisType",
+          "files",
+          "submitter_experiment_ids",
+          "variant_calling_strategy",
+          "variant_class",
+          "workflow",
+          "genome_build",
+          "submitter_analysis_id",
+          "data_category"
+        ],
+        "properties": {
+          "analysisId": {
+            "not": {}
+          },
+          "studyId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "analysisType": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/analysisType"
+              }
+            ]
+          },
+          "files": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/definitions/file/fileData"
+            }
+          },
+          "dataType": {
+            "not": {},
+            "enum": [
+              "Single Nucleotide Variants (SNVs)",
+              "Insertions and Deletions (InDels)",
+              "Structural Variations (SVs)",
+              "Copy Number Variations (CNVs)",
+              "Variant Calls Index"
+            ],
+            "description": "Controlled Data Type list. Not populatable"
+          },
+          "workflow": {
+            "type": "object",
+            "required": [
+              "submitter_workflow_id",
+              "workflow_name"
+            ],
+            "properties": {
+              "workflow_url": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "A URL linking to the workflow's repository or documentation. This could be a reference to a GitHub repository, a website where the workflow is described, or documentation on how to run the workflow."
+              },
+              "workflow_name": {
+                "type": "string",
+                "description": "The name of the genomic data processing workflow used for data analysis."
+              },
+              "workflow_version": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The version of the workflow or pipeline being used. "
+              },
+              "submitter_workflow_id": {
+                "type": "string",
+                "description": "Indicate the unique identifier of the data processing workflow used in the analysis."
+              }
+            },
+            "description": "Contains information about the analysis workflow generating the analysis",
+            "additionalProperties": false
+          },
+          "genome_build": {
+            "enum": [
+              "GRCh38",
+              "GRCh37"
+            ],
+            "type": "string",
+            "description": ""
+          },
+          "data_category": {
+            "enum": [
+              "Genomics",
+              "Transcriptomics",
+              "Proteomics",
+              "Epigenomics",
+              "Imaging",
+              "Reference"
+            ],
+            "type": "string",
+            "description": ""
+          },
+          "variant_class": {
+            "enum": [
+              "Germline",
+              "Somatic",
+              "Unknown"
+            ],
+            "type": "string",
+            "description": ""
+          },
+          "genome_annotation": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^(?:Ensembl \\d{1,5}|RefSeq \\d{1,5}|Gencode v\\d{1,5})$",
+            "description": "Indicates which genome annotation build or version was used in the analysis (e.g., Ensembl release, RefSeq release, etc.)."
+          },
+          "submitter_analysis_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9\\-\\._]{1,64}$",
+            "description": "Unique identifier of the analysis within the study, assigned by the data provider."
+          },
+          "submitter_experiment_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9\\-\\._]{1,64}$"
+            },
+            "minItems": 1,
+            "description": "A list of Unique identifiers (min 1) for experiments within the study, assigned by the data provider.",
+            "uniqueItems": true
+          },
+          "variant_calling_strategy": {
+            "enum": [
+              "Tumour only",
+              "Tumour normal",
+              "Single sample",
+              "Family based",
+              "RNA based",
+              "Joint calling"
+            ],
+            "type": "string",
+            "description": ""
+          }
+        }
+      },
+      "fileTypes": [
+        "VCF",
+        "TBI"
+      ],
+      "externalValidations": [
+        {
+          "jsonPath": "submitter_experiment_ids",
+          "url": "http://submission.submission.svc.cluster.local/validator/entity/experiment/field/submitter_experiment_id/exists?study={study}&value={value}"
+        }
+      ]
+    }

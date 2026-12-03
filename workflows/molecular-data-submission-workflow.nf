@@ -33,7 +33,7 @@ workflow MOLECULAR_DATA_SUBMISSION_WORKFLOW {
     specimen_metadata // Spreadsheet from --specimen_metadata
     sample_metadata // Spreadsheet from --sample_metadata
     path_to_files_directory // file path to directory containing target files
-
+    path_to_defaults  // file path to directory containing target files
     main:
 
     ch_versions = Channel.empty()
@@ -49,7 +49,8 @@ workflow MOLECULAR_DATA_SUBMISSION_WORKFLOW {
         experiment_metadata, // Spreadsheet
         specimen_metadata, // Spreadsheet
         sample_metadata, // Spreadsheet
-        path_to_files_directory // file path to directory containing target files
+        path_to_files_directory, // file path to directory containing target files
+        path_to_defaults
     )
     ch_versions = ch_versions.mix(CHECK_SUBMISSION_DEPENDENCIES.out.versions)
 
@@ -79,10 +80,11 @@ workflow MOLECULAR_DATA_SUBMISSION_WORKFLOW {
         def file_meta = item.analysis.files
         def analysis_meta = item.analysis.analysis
         def workflow_meta = item.analysis.workflow ?: []
+        def organizational = item.organizational
         def data_files = item.files
 
         // Return the tuple in the required format
-        [meta, file_meta, analysis_meta, workflow_meta, data_files]
+        [meta, file_meta, analysis_meta, workflow_meta, organizational, data_files]
     }.set{ ch_metadata_payload_input}
 
     CHECK_SUBMISSION_DEPENDENCIES.out.submitted_analysis_channels
@@ -101,7 +103,7 @@ workflow MOLECULAR_DATA_SUBMISSION_WORKFLOW {
 
     METADATA_PAYLOAD_GENERATION(
         ch_metadata_payload_input
-            .filter { meta, file_meta, analysis_meta, workflow_meta, data_files -> 
+            .filter { meta, file_meta, analysis_meta, workflow_meta, organiztional, data_files -> 
                 (meta.status ?: 'pass') == 'pass' 
             } //channel: [val(meta), path(file_meta.tsv), path(analysis_meta.tsv), path(workflow_meta.tsv), [data_files]] per analysis
     )

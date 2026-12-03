@@ -28,6 +28,7 @@ import jsonschema
 import json
 import argparse
 import os
+import glob
 
 def check_clinical_health(clinical_url):
     print("Checking Clinical URL health")
@@ -137,8 +138,8 @@ def retrieve_category_id(clinical_url,study_id):
     else:
         raise ValueError('ERROR w/ %s : %s study\'s corresponding schema was not found ' % (url,study_id))
 
-def check_analysis_types(file_manager_url,study_id):
-    analysis_types=[]
+def check_analysis_types(file_manager_url):
+    analysis_schemas=[]
     required_analysis_fields={}
 
     print("Retrieving analysis Types")
@@ -182,6 +183,7 @@ def check_analysis_types(file_manager_url,study_id):
 
 
     for analysis_type in analysis_types:
+    
         required_analysis_fields[analysis_type]={}
         required_analysis_fields[analysis_type]['fields']={}
         required_analysis_fields[analysis_type]['dataTypes']=[]
@@ -200,6 +202,9 @@ def check_analysis_types(file_manager_url,study_id):
             exit(1)
         if response.json()['name']=='waste_water':
             continue
+
+        analysis_schemas.append(response.json())
+
         for required in response.json()['schema']['required']:
             if response.json()['schema']['properties'][required].get('type'):
                 if response.json()['schema']['properties'][required]["type"]=="string":
@@ -223,10 +228,10 @@ def check_analysis_types(file_manager_url,study_id):
                 exit(1)
         
         if len(response.json()['fileTypes'])>0:
-            required_analysis_fields[analysis_type]['dataTypes']=response.json()['fileTypes']
+            required_analysis_fields[analysis_type]['fileTypes']=response.json()['fileTypes']
             required_analysis_fields[analysis_type]['externalValidations']=[ external for external in response.json()['externalValidations'] if external.get("url") and external.get("jsonPath")]
         
-    return(required_analysis_fields)
+    return(required_analysis_fields,analysis_schemas)
 
 def retrieve_clinical_schema(clinical_url,category_id):
     print("Retrieving Schema")
@@ -244,7 +249,7 @@ def retrieve_clinical_schema(clinical_url,category_id):
         raise ValueError(error_message[0] + ",".join(error_message[1:]))
         exit(1) 
 
-    return(response.json()['schemas'])
+    return(response.json())
 
 def generate_relational_mapping(schema,check_entities):
     print("Determining relational mapping")
@@ -256,7 +261,7 @@ def generate_relational_mapping(schema,check_entities):
         relational_mappings[key]['primary']=[]
         relational_mappings[key]['foreign']=[]
 
-    for entity in schema:
+    for entity in schema['schemas']:
     ####Check unique Id
         if entity['name'].lower() in check_entities:
             ####Check unique Id
@@ -335,6 +340,66 @@ def check_token(clinical_url,category_id,token):
     if response.status_code!=200:
         raise ValueError('Token did not successfully retrieve data. Error code : %s' % (str(response.status_code)))
 
+
+def retrieve_local_clinical_schema(default_jsons):
+    print("Local mode selectected - Fetching local clinical schema")
+    try:
+        with open("%s/pcgl_lectern.json" % (default_jsons), encoding="utf-8") as f:
+            data = json.load(f)
+    except:
+        raise ValueError('Unable to open file: %s' % ("%s/pcgl_lectern_dictionary.json" % (default_jsons)))
+
+    return(data)
+def fetch_local_file_manager_schemas(default_jsons):
+    print("Local mode selecting - Fetching local file manager schemas")
+    file_manager_schemas=[]
+    for path in glob.iglob("%s/file_manager/*.json" % default_jsons):
+        try:
+            with open("%s" % (path), encoding="utf-8") as f:
+                data = json.load(f)
+
+            file_manager_schemas.append(data)
+        except:
+            raise ValueError('Unable to open file: %s' % (path ))
+
+    return(file_manager_schemas)
+def check_analysis_types_local(analysis_types):
+    required_analysis_fields={}
+    for analysis_type in analysis_types:
+        name=analysis_type['name']
+        required_analysis_fields[name]={}
+        required_analysis_fields[name]['fields']={}
+        required_analysis_fields[name]['dataTypes']=[]
+
+        for required in analysis_type['schema']['required']:
+            print(name)
+            print(analysis_type['schema'].keys())
+            if analysis_type['schema']['properties'][required].get('type'):
+                if analysis_type['schema']['properties'][required]["type"]=="string":
+                    required_analysis_fields[name]['fields'][required]=[required]
+                elif analysis_type['schema']['properties'][required]["type"]=="array":
+                    #print(response.json()['schema']['properties'][required])
+                    definitions=analysis_type['schema']['properties'][required]['items']["$ref"].split("/")[1] if analysis_type['schema']['properties'][required]['items'].get("$ref") else None
+                    parent=analysis_type['schema']['properties'][required]['items']["$ref"].split("/")[2] if analysis_type['schema']['properties'][required]['items'].get("$ref") else None
+                    root=analysis_type['schema']['properties'][required]['items']["$ref"].split("/")[3] if analysis_type['schema']['properties'][required]['items'].get("$ref") else None
+                    ##print(response.json()['schema'][definitions][parent][root]['required'])
+                    required_analysis_fields[name]['fields'][required]=analysis_type['schema'][definitions][parent][root]['required'] if analysis_type['schema']['properties'][required]['items'].get("$ref") else None
+                elif analysis_type['schema']['properties'][required]["type"]=="object":
+                    required_analysis_fields[name]['fields'][required]=analysis_type['schema']['properties'][required]
+            elif analysis_type['schema']['properties'][required].get('allOf'):
+                ###working off a very naive assumption for now on how allOf is structured relative to analysisType. Does not handle future cases
+                definitions=analysis_type['schema']['properties'][required]['allOf'][0]["$ref"].split("/")[1]
+                parent=analysis_type['schema']['properties'][required]['allOf'][0]["$ref"].split("/")[2]
+                required_analysis_fields[name]['fields'][required]=analysis_type['schema'][definitions][parent]['required']
+            else:
+                raise ValueError('ERROR w/ schema %s : missing support for types %s' % (name,",".join(analysis_type['schema'][required].keys())))
+                exit(1)
+        
+        if len(analysis_type['fileTypes'])>0:
+            required_analysis_fields[name]['fileTypes']=analysis_type['fileTypes']
+            required_analysis_fields[name]['externalValidations']=[ external for external in analysis_type['externalValidations'] if external.get("url") and external.get("jsonPath")]
+        
+    return(required_analysis_fields)
 def main(args):
     if args.file_metadata: print("input:",args.file_metadata)
     if args.analysis_metadata: print("input:",args.analysis_metadata)
@@ -345,46 +410,52 @@ def main(args):
     if args.read_group_metadata: print("input:",args.read_group_metadata)
     if args.clinical_url: print("input:",args.clinical_url)
     if args.file_manager_url: print("input:",args.file_manager_url)
-    if args.study_id: print("input:",args.study_id)
+    if args.default_jsons: print("input:",args.default_jsons)
+    if args.local_mode: print("input:",args.local_mode)
 
 
-    ###Preflight checks
-    check_clinical_health(
-        args.clinical_url
-        )
+    if not args.local_mode:
+        ###Preflight checks
+        check_clinical_health(
+            args.clinical_url
+            )
 
-    check_file_manager_health(
-        args.file_manager_url
-        )
+        check_file_manager_health(
+            args.file_manager_url
+            )
 
-    ###R1b - The pipeline shall query the study service to check for registered study. Study registration is assumed pre-existing; failure here should halt the pipeline.
-    check_clinical_study(
-           args.clinical_url,
-           args.study_id
-           )
+        ###R1b - The pipeline shall query the study service to check for registered study. Study registration is assumed pre-existing; failure here should halt the pipeline.
+        check_clinical_study(
+            args.clinical_url,
+            args.study_id
+            )
 
-    check_file_manager_study(
-           args.file_manager_url,
-           args.study_id
-           )
+        check_file_manager_study(
+            args.file_manager_url,
+            args.study_id
+            )
 
-    ###Retrieve requirements
-    category_id=retrieve_category_id(
-        args.clinical_url,
-        args.study_id
-        )
+        ###Retrieve requirements
+        category_id=retrieve_category_id(
+            args.clinical_url,
+            args.study_id
+            )
         
-    clinical_schema=retrieve_clinical_schema(
-        args.clinical_url,
-        category_id
-        )
+        clinical_schema=retrieve_clinical_schema(
+            args.clinical_url,
+            category_id
+            )
 
-    analysis_types=check_analysis_types(
-           args.file_manager_url,
-           args.study_id
-           )
+        analysis_types,file_manager_schemas=check_analysis_types(
+            args.file_manager_url
+            )
+    else:
+        clinical_schema=retrieve_local_clinical_schema(args.default_jsons)
+        file_manager_schemas=fetch_local_file_manager_schemas(args.default_jsons)
+        analysis_types=check_analysis_types_local(file_manager_schemas)
 
     ###Retrieve foreign dependencies
+
     relational_mapping=generate_relational_mapping(
         clinical_schema,
         ["experiment","read_group","sample","specimen"]
@@ -425,11 +496,23 @@ def main(args):
 
     update_relational_mapping(relational_mapping,analysis_types)
 
-    with open('relational_mapping.json', 'w') as f:
-        json.dump(relational_mapping, f)
+    ###Save outputs
+    os.mkdir("out")
 
-    with open("analysis_types.json","w") as f:
-        json.dump(analysis_types, f)
+    with open('out/relational_mapping.json', 'w') as f:
+        json.dump(relational_mapping, f,indent=2)
+
+    with open("out/analysis_types.json","w") as f:
+        json.dump(analysis_types, f,indent=2)
+
+    with open("out/clinical.json","w") as f:
+        json.dump(clinical_schema, f,indent=2)
+
+    print(file_manager_schemas)
+    for analysis in file_manager_schemas:
+        with open("out/file_manager_%s.json" % analysis['name'],"w") as f:
+            json.dump(analysis, f,indent=2)       
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description='Tool: Check Clinical dependencies')
@@ -444,6 +527,8 @@ if __name__ == "__main__":
     parser.add_argument("-fm", "--file_manager_url", dest="file_manager_url", required=True, help="File Manager URL")
     parser.add_argument("-si", "--study_id", dest="study_id", required=True, help="study_id")
     parser.add_argument("-t", "--token", dest="token", default=False, help="token")
+    parser.add_argument("-dj", "--default_jsons", dest="default_jsons", required=True, help="Default location of JSON")
+    parser.add_argument("-lm", "--local_mode", dest="local_mode", default=False, required=False, help="Local mode, if specified skip server side checks and use local resources",action="store_true")
 
     args = parser.parse_args()
 

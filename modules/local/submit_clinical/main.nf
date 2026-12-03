@@ -8,11 +8,11 @@ process CLINICAL_SUBMISSION {
     container 'quay.io/biocontainers/ampcombi:2.0.1--pyhdfd78af_0'
 
     input:
-    tuple val(meta), val(analysis), val(clinical), val(files), path(status_file), path(relational_mapping), path(analysis_types), path(data_directory)
+    tuple val(meta), val(analysis), val(clinical), val(files),val(organizational), path(status_file)
 
     output:
     // TODO nf-core: Named file extensions MUST be emitted for ALL output channels
-    tuple val(meta), val(analysis), val(clinical), val(files) , path("*clinical_submission_status.yml") , emit : status
+    tuple val(meta), val(analysis), val(clinical), val(files), val(organizational) , path("*clinical_submission_status.yml") , emit : status
     path "versions.yml", emit: versions
 
     when:
@@ -46,7 +46,7 @@ process CLINICAL_SUBMISSION {
         ${read_group_file} \
         --analysis_metadata ${analysis.analysis} \
         --clinical_url ${params.clinical_url} \
-        --relational_mapping ${relational_mapping} \
+        --relational_mapping ${organizational.relational_mapping} \
         --token ${params.token} \
         --study_id ${meta.study} 2>generation_errors.tmp
 

@@ -23,13 +23,13 @@ workflow METADATA_PAYLOAD_GENERATION {
     // Step 2: Validate payloads - update meta.status based on generation result
     ch_validate_input = PAYLOAD_GENERATE.out.payload_files
         .join(PAYLOAD_GENERATE.out.status, by: 0)
-        .map { meta, payload_file, data_files, status_file ->
+        .map { meta , organizational, payload_file, data_files, status_file ->
             // Read status from YAML file and update meta
             def status_content = status_file.text
             def status_value = status_content.contains('status: "FAILED"') ? 'failed' : 'pass'
             def updated_meta = meta.clone()
             updated_meta.status = status_value
-            [updated_meta, payload_file, data_files]
+            [updated_meta, organizational, payload_file, data_files]
         }
 
     PAYLOAD_VALIDATE ( ch_validate_input )

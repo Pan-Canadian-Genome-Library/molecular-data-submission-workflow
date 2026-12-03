@@ -111,7 +111,8 @@ def check_workflow_datatypes(analysis,analysis_types):
    analysisType=analysis.get('analysis')["analysisType"].values.tolist()[0]
 
    for ind in analysis.get('files').index.values.tolist():
-      if analysis.get('files').loc[ind,'fileType'] not in analysis_types[analysisType]['dataTypes']:
+      print(analysis_types[analysisType])
+      if analysis.get('files').loc[ind,'fileType'] not in analysis_types[analysisType]['fileTypes']:
          analysis['status']=False
          analysis['comments'].append("File %s of fileType %s is not accepted for analysisType %s. Allowed fileTypes are : %s" %  (
             analysis.get('files').loc[ind,'fileName'],
@@ -193,10 +194,11 @@ def main(args):
    with open(args.analysis_types, 'r') as file:
       analysis_types = json.load(file)
 
-   category_id=retrieve_category_id(
-      args.clinical_url,
-      args.study_id
-   )
+   ## Commented out b/c not needed
+   # category_id=retrieve_category_id(
+   #    args.clinical_url,
+   #    args.study_id
+   # )
 
    analysis={
       "status":True,

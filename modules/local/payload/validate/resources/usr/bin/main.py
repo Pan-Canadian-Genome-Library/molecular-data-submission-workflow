@@ -129,8 +129,7 @@ def validate_payload(payload, schema):
 def main():
     parser = argparse.ArgumentParser(description='Validate JSON payload against schema from URL')
     parser.add_argument('--payload', required=True, help='Path to JSON payload file')
-    parser.add_argument('--schema-url', required=True, help='URL to download JSON schema')
-    parser.add_argument('--clinical-url', required=True, help='URL to verify clinical data')
+    parser.add_argument('--schema', required=True, help='JSON  Payload schema')
     parser.add_argument('--skip-external', required=False, help='Flag to disable external check',default=False,action='store_true')
     
     args = parser.parse_args()
@@ -148,14 +147,16 @@ def main():
         sys.exit(1)  # Script execution error, not validation error
     
     # Construct final schema URL
-    final_schema_url = f"{args.schema_url}/{analysis_type}"
+    #final_schema_url = f"{args.schema_url}/{analysis_type}"
     
     # Download schema
-    schema = download_schema(final_schema_url)
-    if schema is None:
-        print(f"Failed to download schema from {final_schema_url}.", file=sys.stderr)
-        sys.exit(1)  # Script execution error, not validation error
+    #schema = download_schema(final_schema_url)
+    #if schema is None:
+    #    print(f"Failed to download schema from {final_schema_url}.", file=sys.stderr)
+    #    sys.exit(1)  # Script execution error, not validation error
     
+    # Read JSON schema
+    schema=load_payload(args.schema)
     # Validate payload
     messages=[]
     is_valid_a, message_a = filename_duplicates(payload)
@@ -177,7 +178,7 @@ def main():
     # Print result to stdout
     print(f"Validation {'VALID' if is_valid else 'INVALID'}: { ';'.join([msg for msg in messages if msg!=None])}")
     print(f"Analysis Type: {analysis_type}")
-    print(f"Schema URL: {final_schema_url}")
+    ##print(f"Schema URL: {final_schema_url}")
     
     # Exit with validation result
     sys.exit(0 if is_valid else 1)

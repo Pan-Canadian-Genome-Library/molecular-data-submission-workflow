@@ -26,12 +26,12 @@ process PAYLOAD_GENERATE {
     container "quay.io/biocontainers/multiqc:1.35--pyhdfd78af_1"
 
     input:    
-    tuple val(meta), path(file_meta), path(analysis_meta), path(workflow_meta), path(data_files)
+    tuple val(meta), path(file_meta), path(analysis_meta), path(workflow_meta), val(organizational), path(data_files)
     // where file_meta, analysis_meta, workflow_meta are TSV files
 
     output:
     // TODO nf-core: Named file extensions MUST be emitted for ALL output channels
-    tuple val(meta), path("*_payload.json"), path(data_files), emit: payload_files  
+    tuple val(meta), val(organizational), path("*_payload.json"), path(data_files), emit: payload_files  
     tuple val(meta), path("*_status.yml"), emit: status
     path "versions.yml", emit: versions
 
