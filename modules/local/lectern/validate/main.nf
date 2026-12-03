@@ -9,10 +9,10 @@ process LECTERN_VALIDATE {
     container 'ghcr.io/pan-canadian-genome-library/molecular-data-submission-workflow/lectern-validator:1.0.0'
     //containerOptions '--entrypoint ""'
     input:
-    tuple val(meta), val(analysis), val(clinical), val(files), path(status_file), path(relational_mapping), path(analysis_types), path(data_directory)
+    tuple val(meta), val(analysis), val(clinical), val(files), val(organizational), path(status_file)
 
     output:
-    tuple val(meta), val(analysis), val(clinical), val(files) , path("*lectern_validate_status.yml") , emit : status
+    tuple val(meta), val(analysis), val(clinical), val(files), val(organizational) , path("*lectern_validate_status.yml") , emit : status
     path "versions.yml", emit: versions
 
     when:
@@ -27,6 +27,7 @@ process LECTERN_VALIDATE {
     def sample_file = clinical.sample!=null ? "${clinical.sample}" : ""
     def experiment_file = clinical.experiment!=null ? "${clinical.experiment}" : ""
     def read_group_file = clinical.read_group!=null ? "${clinical.read_group}" : ""
+
     """
     # Set error handling to continue on failure for resilient processing
     set +e
@@ -37,12 +38,9 @@ process LECTERN_VALIDATE {
         ERROR_DETAILS="Submitting of clinical data skipped due to upstream failure"
 
     else
-        echo "Upstream process successful, proceeding with payload generation"
-        
         # Run main.py once and capture both exit code and error output
         app.ts \
-        --url ${params.dictionary_manager_url} \
-        --dictionary '${meta.study} pcgl schema' \
+        --dictionary ${organizational.clinical_schema} \
         --tsv \
         ${specimen_file} \
         ${sample_file} \

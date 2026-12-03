@@ -22,7 +22,7 @@ import csvParser from 'csv-parser';
 import fs from 'fs';
 import path from 'path';
 import minimist from 'minimist';
-
+import { Dictionary } from "@overture-stack/lectern-dictionary";
 
 //node app.ts 
 // --url https://dictionary-manager.submission.genomelibrary.ca 
@@ -30,30 +30,28 @@ import minimist from 'minimist';
 
 //Declare user defined variables
 interface Args {
-  url: string;
   dictionary: string;
   tsv : Array<string>;
   molecular : boolean;
-  version : number;
 }
 
 const args = minimist<Args>(process.argv.slice(2), {
   boolean: ['molecular'],
-  string: ['url', 'dictionary', 'tsv'],
+  string: ['dictionary', 'tsv'],
   default: {
     molecular: false,
     tsv: [],
   }
 });
 
-const { url, dictionary, tsv, molecular, version} = args;
+const { dictionary, tsv, molecular} = args;
 // If not part of molecular workflow, do not suppress participant foreign key check
 const remove_participant = molecular ?? false;
 // Read TSV files as an array
 const tsvFiles: string[] = Array.isArray(tsv) ? tsv : tsv ? [tsv] : [];
 
 //Error out if these keys are not supplied
-if (!url || !dictionary) {
+if (!dictionary) {
   console.error('Error: missing required arguments');
   console.error('Usage: ts app.ts --url https://dictionary-manager.submission.genomelibrary.ca --study \'PCTLST000000 custom schema\' --version 1.1 --tsv tsv1.tsv tsv2.tsv tsv3.tsv');
   process.exit(1);
@@ -74,12 +72,17 @@ interface FieldDef {
 // entity/file name -> field name -> field definition
 type SchemaFieldMap = Record<string, Record<string, FieldDef>>;
 
-// Build a lookup of field datatypes per schema/entity from the fetched dictionary,
-// so TSV values can be coerced to the type declared in the dictionary rather than guessed.
-const buildSchemaFieldMap = (dictionaryResponse: typeof pcglDictionary): SchemaFieldMap => {
+interface Dictionary {
+  name?: string;
+  version?: string;
+  schemas: any[];
+  [key: string]: unknown;
+}
+
+const buildSchemaFieldMap = (dictionary: Dictionary): SchemaFieldMap => {
   const schemaMap: SchemaFieldMap = {};
 
-  for (const schema of dictionaryResponse.data.schemas) {
+  for (const schema of dictionary.schemas) {
     const fieldMap: Record<string, FieldDef> = {};
     for (const field of schema.fields) {
       fieldMap[field.name] = {
@@ -170,79 +173,89 @@ const loadAllTSVs = async (
 };
 
 // Remove submitter_participant_id foreign key restriction
-const removeParticipantRestrictions = (response: typeof apiResponse) => {
-  if (!response?.data?.schemas) {
-    console.error('removeParticipantRestrictions: response.data.schemas is undefined');
-    console.error('Response received:', JSON.stringify(response, null, 2));
+const removeParticipantRestrictions = (dictionary: Dictionary): Dictionary => ({
+  ...dictionary,
+  schemas: dictionary.schemas.map((schema) => {
+    const filteredForeignKeys = (schema.restrictions?.foreignKey ?? []).filter(
+      (fk: any) =>
+        fk.schema !== 'participant' &&
+        !fk.mappings.some(
+          (m: any) => m.local === 'submitter_participant_id' || m.foreign === 'submitter_participant_id'
+        )
+    );
+
+    return {
+      ...schema,
+      restrictions: {
+        ...schema.restrictions,
+        foreignKey: filteredForeignKeys,
+      },
+    };
+  }),
+});
+
+// //Look for existence of dictionary
+// const filteredByNameDictionariesResult = await lectern.rest.listDictionaries(url, { name: dictionary });
+
+// //If dictionary does not exist, exit
+// if (filteredByNameDictionariesResult.data.length===0){
+//   console.error("Dictionary '"+dictionary+"' was not found");
+//   process.exit(1);
+// }
+
+// //Using latest version if version is not specified
+// let dictionaryVersion : string
+// if (!version){
+//   dictionaryVersion = filteredByNameDictionariesResult.data[filteredByNameDictionariesResult.data.length-1].version;
+// } else {
+//   dictionaryVersion = version
+// }
+const loadDictionary = (filePath: string): Dictionary => {
+  let raw: any;
+  try {
+    raw = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+  } catch (err) {
+    console.error(`Error: could not read dictionary file '${filePath}': ${(err as Error).message}`);
     process.exit(1);
   }
 
-  return {
-    ...response,
-    data: {
-      ...response.data,
-      schemas: response.data.schemas.map((schema) => {
-        const filteredForeignKeys = (schema.restrictions?.foreignKey ?? []).filter(
-          (fk: any) =>
-            fk.schema !== 'participant' &&
-            !fk.mappings.some((m: any) => m.local === 'submitter_participant_id' || m.foreign === 'submitter_participant_id')
-        );
+  // Accept either a bare dictionary or an API-style { data: {...} } wrapper
+  const candidate = raw?.schemas ? raw : raw?.data;
 
-        return {
-          ...schema,
-          restrictions: {
-            ...schema.restrictions,
-            foreignKey: filteredForeignKeys,
-          },
-        };
-      }),
-    },
-  };
+  const result = Dictionary.safeParse(candidate);
+  if (!result.success) {
+    console.error(`Error: '${filePath}' is not a valid Lectern dictionary`);
+    console.error(JSON.stringify(result.error.issues, null, 2));
+    process.exit(1);
+  }
+
+  return result.data;
 };
 
-//Look for existence of dictionary
-const filteredByNameDictionariesResult = await lectern.rest.listDictionaries(url, { name: dictionary });
-
-//If dictionary does not exist, exit
-if (filteredByNameDictionariesResult.data.length===0){
-  console.error("Dictionary '"+dictionary+"' was not found");
-  process.exit(1);
-}
-
-//Using latest version if version is not specified
-let dictionaryVersion : string
-if (!version){
-  dictionaryVersion = filteredByNameDictionariesResult.data[filteredByNameDictionariesResult.data.length-1].version;
-} else {
-  dictionaryVersion = version
-}
-
-
 //Return dictionary schema
-console.log("Using "+dictionary+" "+ dictionaryVersion)
-const pcglDictionary = await lectern.rest.getDictionary(url, {
-    name: dictionary,
-    version: dictionaryVersion,
-});
+//console.log("Using "+dictionary+" "+ dictionaryVersion)
+const pcglDictionary = loadDictionary(dictionary);
+// const pcglDictionary = await lectern.rest.getDictionary(url, {
+//     name: dictionary,
+//     version: dictionaryVersion,
+// });
 
 //Build a schema-name -> field-datatype map from the dictionary, then load TSV data typed accordingly
 const schemaFieldMap = buildSchemaFieldMap(pcglDictionary);
 const data = await loadAllTSVs(tsvFiles, schemaFieldMap);
 
 // If molecular suppress submitter participant ID restriction
-let updated_dictionary: unknown;
-
-if (remove_participant) {
-  updated_dictionary = removeParticipantRestrictions(pcglDictionary);
-} else {
-  updated_dictionary = pcglDictionary;
-}
+const updated_dictionary: Dictionary = remove_participant
+  ? removeParticipantRestrictions(pcglDictionary)
+  : pcglDictionary;
 
 //Validate data through schema
-const processingResult = lectern.validate.validateDictionary(data, updated_dictionary.data);
-
+//console.log(pcglDictionary)
+const processingResult = lectern.validate.validateDictionary(data, updated_dictionary);
+console.log(processingResult)
 //Return errors if detected
 if (processingResult.valid){
+    //console.log("Validation Successful!")
     process.exit(0)
 } else {
     for (const detail in processingResult.details){

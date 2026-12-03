@@ -24,7 +24,7 @@ workflow CHECK_SUBMISSION_DEPENDENCIES {
     specimen_metadata // Spreadsheet
     sample_metadata // Spreadsheet
     path_to_files_directory // file path
-
+    path_to_defaults // file path
     main:
     
         ch_versions = channel.empty()
@@ -38,7 +38,8 @@ workflow CHECK_SUBMISSION_DEPENDENCIES {
             experiment_metadata, // tuple(val : Spreadsheet)
             specimen_metadata, // tuple(val : Spreadsheet)
             sample_metadata, // tuple(val : Spreadsheet)
-            path_to_files_directory   //tuple(Path : directory)
+            path_to_files_directory,   //tuple(Path : directory)
+            path_to_defaults
         )
         ch_versions = ch_versions.mix(CHECK_DEPENDENCIES.out.versions)
 
@@ -129,42 +130,24 @@ Please fix the above issues and re-run the workflow.
         ch_versions = ch_versions.mix(ANALYSIS_SPLIT.out.versions)
 
         // Downstream receipt is only provided if join with files is successful. This check identifies the event where all analyses fail from start, usually b/c files cannot be found
-        ANALYSIS_SPLIT.out.status.flatten().map{
-            it ->
-            [
-                it.text.contains('status: "FAILED"') ? "failed" : "pass",
-                "${it}"
-            ]
-        }
-        .collect(flat:false)
-        .transpose()
-        .collect(flat:false)//.subscribe{println "${it}"}
-        .map{
-            it,_files ->
-            // Pass as long as one analysis is successful in splitting
-            def is_failed = it.join(',').contains('pass') ? false : true
-
-            if (is_failed==true) {
-                System.err.flush()
-
-                System.err.println """
-╔══════════════════════════════════════════════════════════════════════════════╗
-║                        🚨 WORKFLOW STOPPED                                   ║
-║                       No viable analyses found!                              ║
-║                  Associated files could not be found                         ║
-╚══════════════════════════════════════════════════════════════════════════════╝
-""".stripIndent()
-                    
-                // Flush the error stream before exiting
-                //System.err.flush()
-
-                // Add a small delay to ensure output is displayed
-                Thread.sleep(00)
-
-                // Gracefully exit the workflow
-                System.exit(1)
+        ANALYSIS_SPLIT.out.status
+            .flatten()
+            .map { status_file -> status_file.text.contains('status: "FAILED"') ? 'failed' : 'pass' }
+            .collect()
+            .subscribe { statuses ->
+                if (!statuses.contains('pass')) {
+                    System.err.flush()
+                    System.err.println """
+        ╔══════════════════════════════════════════════════════════════════════════════╗
+        ║                        🚨 WORKFLOW STOPPED                                   ║
+        ║                       No viable analyses found!                              ║
+        ║                  Associated files could not be found                         ║
+        ╚══════════════════════════════════════════════════════════════════════════════╝
+        """.stripIndent()
+                    System.err.flush()
+                    System.exit(1)
+                }
             }
-        }
  
 
         // Build the base 3-way combined channel, then append data_directory as a 4th element.
@@ -173,15 +156,17 @@ Please fix the above issues and re-run the workflow.
         def base_ch = ANALYSIS_SPLIT.out.status.flatten()
             .combine(CHECK_DEPENDENCIES.out.relational_mapping)
             .combine(CHECK_DEPENDENCIES.out.analysis_types)
+            .combine(CHECK_DEPENDENCIES.out.clinical_schema)
+            .combine(CHECK_DEPENDENCIES.out.analysis_schemas.flatten().toList().map { schemas -> [schemas] })
 
         def combined_ch = (path_to_files_directory instanceof List)
-            ? base_ch.map { it, relational_mapping, analysis_types -> [it, relational_mapping, analysis_types, []] }
+            ? base_ch.map { it, relational_mapping, analysis_types, clinical_schema, analysis_schemas -> [it, relational_mapping, analysis_types, clinical_schema, analysis_schemas, []] }
             : base_ch.combine(path_to_files_directory)
 
         //Using status file, reform channel to include meta, analysis, clinical, files,
         //CHECK_DEPENDENCIES output relational mapping, CHECK_DEPENDENCIES output analysis_type, data directory path
         combined_ch
-            .map { it, relational_mapping, analysis_types, data_directory ->
+            .map { it, relational_mapping, analysis_types, clinical_schema, analysis_schemas, data_directory ->
                 [
                     meta : [
                         id : "${it.parent.toString().split('/')[-1]}",
@@ -199,10 +184,14 @@ Please fix the above issues and re-run the workflow.
                         experiment : files("${file(it).parent}/*experiment.tsv")[0],
                         read_group : files("${file(it).parent}/*read_group.tsv")[0]
                     ],
-                    status_file : file(it),
-                    relational_mapping: relational_mapping,
-                    analysis_types: analysis_types,
-                    data_directory : data_directory
+                    organizational: [
+                        relational_mapping: relational_mapping,
+                        analysis_types: analysis_types,
+                        clinical_schema: clinical_schema,
+                        analysis_schemas: analysis_schemas,
+                        data_directory : data_directory,            
+                    ],
+                    status_file : file(it)
                 ]
             }.map { it ->
                 // | Condition                                               | Result                               |
@@ -214,7 +203,7 @@ Please fix the above issues and re-run the workflow.
                 def validatedFiles = []
 
                 if (it.meta.status == 'pass' && !workflow.stubRun) {
-                    def baseDir = it.data_directory ?: null
+                    def baseDir = it.organizational.data_directory ?: null
                     def missingFileNames = []
 
                     it.analysis.files.splitCsv(sep: '\t', header: true).fileName.each { fname ->
@@ -261,12 +250,11 @@ Please fix the above issues and re-run the workflow.
                     analysis : it.analysis,
                     clinical : it.clinical,
                     files : validatedFiles,
-                    status_file : it.status_file,
-                    relational_mapping: it.relational_mapping,
-                    analysis_types: it.analysis_types,
-                    data_directory: it.data_directory
+                    organizational: it.organizational,
+                    status_file : it.status_file
                 ]
             }.set { analysis_channels }
+
 
 
         //Validate clinical and analysis required entities co-exist
@@ -277,7 +265,7 @@ Please fix the above issues and re-run the workflow.
 
         //Update channel status based on VALIDATE_CLINICAL outcome
         VALIDATE_CLINICAL.out.status.map{
-            meta, analysis, clinical , files, status_file, relational_mapping, analysis_types, data_directory ->
+            meta, analysis, clinical , files, organizational, status_file ->
             def status_value = status_file.text.contains('status: "FAILED"') ? 'failed' : 'pass'
             def updated_meta = meta.clone()
 
@@ -287,10 +275,8 @@ Please fix the above issues and re-run the workflow.
                 analysis : analysis,
                 clinical : clinical,
                 files : files,
-                status_file : status_file,
-                relational_mapping: relational_mapping,
-                analysis_types: analysis_types,
-                data_directory: data_directory
+                organizational: organizational,
+                status_file : status_file
             ]
         }.set{validated_analysis_channels}
 
@@ -302,7 +288,7 @@ Please fix the above issues and re-run the workflow.
             ////LECTERN_VALIDATE.out.status.subscribe{println "LECTERN_VALIDATE: $it"}
             //Update channel status based on CLINICAL_SUBMISSION outcome
             LECTERN_VALIDATE.out.status.map{
-                meta, analysis, clinical , files, status_file ->
+                meta, analysis, clinical , files, organizational , status_file ->
                 def status_value = status_file.text.contains('status: "FAILED"') ? 'failed' : 'pass'
                 def updated_meta = meta.clone()
 
@@ -312,6 +298,7 @@ Please fix the above issues and re-run the workflow.
                     analysis : analysis,
                     clinical :  clinical,
                     files : files,
+                    organizational: organizational,
                     status_file : status_file
                 ]
             }.set{submitted_analysis_channels}
@@ -322,7 +309,7 @@ Please fix the above issues and re-run the workflow.
             //Update channel status based on CLINICAL_SUBMISSION outcome
             CLINICAL_SUBMISSION.out.status.map{
                 //Briefly rename files to genomic files to avoid collision with files()
-                meta, analysis, clinical , genomic_files, status_file ->
+                meta, analysis, clinical , genomic_files, organizational, status_file ->
                 def status_value = status_file.text.contains('status: "FAILED"') ? 'failed' : 'pass'
                 def updated_meta = meta.clone()
 
@@ -344,6 +331,7 @@ Please fix the above issues and re-run the workflow.
                     analysis : analysis,
                     clinical :  updated_clinical,
                     files : genomic_files,
+                    organizational: organizational,
                     status_file : status_file
                 ]
             }.set{submitted_analysis_channels}          

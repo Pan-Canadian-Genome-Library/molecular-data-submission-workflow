@@ -24,7 +24,7 @@ process PAYLOAD_VALIDATE {
     container "quay.io/biocontainers/multiqc:1.35--pyhdfd78af_1"
 
     input:
-    tuple val(meta), path(payload_file), path(data_files)
+    tuple val(meta), val(organizational), path(payload_file), path(data_files)
 
     output:
     tuple val(meta), path(payload_file), path(data_files), emit: validated_payload_files
@@ -39,9 +39,9 @@ process PAYLOAD_VALIDATE {
     def exit_on_error_str = exit_on_error.toString()
     def schema_url = "${params.file_manager_url}/schemas"
     def skip_external = params.skip_upload ? "--skip-external" : ""
-    if (!schema_url) {
-        error "schema_url must be provided via task.ext.schema_url"
-    }
+    def schema_arg = organizational.analysis_schemas.find { f -> f.name == "file_manager_${meta.type}.json" } ?: []
+    //def schema_arg = organizational.analysis_schemas.collect { f -> "--analysis_schema ${f}" }.join(' ')
+
     
     """
     # Set error handling to continue on failure for resilient processing
@@ -61,8 +61,7 @@ process PAYLOAD_VALIDATE {
     
         main.py \\
             --payload "${payload_file}" \\
-            --schema-url "${schema_url}" \\
-            --clinical-url "${params.clinical_url}" \\
+            --schema "${schema_arg}" \\
             ${skip_external} \\
             2>validation_errors.tmp
 
