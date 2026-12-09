@@ -43,6 +43,7 @@ process PAYLOAD_GENERATE {
     def exit_on_error_str = exit_on_error.toString()
     def prefix = task.ext.prefix ?: "${meta.id}"
     def workflow_meta_arg = (workflow_meta && workflow_meta != [] && workflow_meta.toString() != '[]') ? "--workflow-meta \"${workflow_meta}\"" : ""
+    def skip_pcgl_id_args = params.skip_upload ? "--skip-ids" : ""
     """
     # Set error handling to continue on failure for resilient processing
     set +e
@@ -68,6 +69,9 @@ process PAYLOAD_GENERATE {
             ${workflow_meta_arg} \
             --data-files ${data_files} \
             --url ${params.file_manager_url} \
+            --clinical_url ${params.clinical_url} \
+            --token ${params.token} \
+            ${skip_pcgl_id_args} \
             --output "${prefix}_payload.json" 2>generation_errors.tmp
 
         GENERATION_EXIT_CODE=\$?
