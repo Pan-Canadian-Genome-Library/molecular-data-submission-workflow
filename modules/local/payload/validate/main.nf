@@ -40,6 +40,7 @@ process PAYLOAD_VALIDATE {
     def schema_url = "${params.file_manager_url}/schemas"
     def skip_external = params.skip_upload ? "--skip-external" : ""
     def schema_arg = organizational.analysis_schemas.find { f -> f.name == "file_manager_${meta.type}.json" } ?: []
+
     //def schema_arg = organizational.analysis_schemas.collect { f -> "--analysis_schema ${f}" }.join(' ')
 
     
@@ -62,6 +63,7 @@ process PAYLOAD_VALIDATE {
         main.py \\
             --payload "${payload_file}" \\
             --schema "${schema_arg}" \\
+            --clinical-url "${params.clinical_url}" \\
             ${skip_external} \\
             2>validation_errors.tmp
 

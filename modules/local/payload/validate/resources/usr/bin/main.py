@@ -129,6 +129,7 @@ def validate_payload(payload, schema):
 def main():
     parser = argparse.ArgumentParser(description='Validate JSON payload against schema from URL')
     parser.add_argument('--payload', required=True, help='Path to JSON payload file')
+    parser.add_argument('--clinical-url', required=True, help='URL to verify clinical data')
     parser.add_argument('--schema', required=True, help='JSON  Payload schema')
     parser.add_argument('--skip-external', required=False, help='Flag to disable external check',default=False,action='store_true')
     

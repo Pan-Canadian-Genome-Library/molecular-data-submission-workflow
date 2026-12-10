@@ -44,6 +44,8 @@ process CHECK_DEPENDENCIES {
     CHECKDEPENDENCIES_EXIT_CODE=0
     ERROR_DETAILS=""
 
+    mkdir -p out
+
     main.py \
         --file_metadata ${file_metadata} \
         --analysis_metadata ${analysis_metadata} \

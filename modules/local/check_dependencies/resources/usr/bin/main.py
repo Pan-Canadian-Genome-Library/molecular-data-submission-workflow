@@ -497,7 +497,8 @@ def main(args):
     update_relational_mapping(relational_mapping,analysis_types)
 
     ###Save outputs
-    os.mkdir("out")
+    ##Move to outside of script
+    ##os.mkdir("out")
 
     with open('out/relational_mapping.json', 'w') as f:
         json.dump(relational_mapping, f,indent=2)
