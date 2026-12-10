@@ -15,9 +15,12 @@ process CHECK_DEPENDENCIES {
         path(specimen_metadata) // Spreadsheet
         path(sample_metadata) // Spreadsheet
         path(data_directory) // file path
+        path(defaults) //default
     output:
-        path "relational_mapping.json", emit: relational_mapping
-        path "analysis_types.json", emit : analysis_types
+        path "out/relational_mapping.json", emit: relational_mapping
+        path "out/analysis_types.json", emit : analysis_types
+        path "out/clinical.json", emit: clinical_schema
+        path "out/file_manager_*.json", emit : analysis_schemas
         path "versions.yml" , emit: versions
         tuple val(study_id), path("*_status.yml"), emit: status
 
@@ -31,7 +34,8 @@ process CHECK_DEPENDENCIES {
     def experiment_file = experiment_metadata!=null &&  experiment_metadata ? "--experiment_metadata ${experiment_metadata}" : ""
     def read_group_file = read_group_metadata!=null && read_group_metadata ? "--read_group_metadata ${read_group_metadata}" : ""
     def workflow_file = workflow_metadata!=null && workflow_metadata ?  "--workflow_metadata ${workflow_metadata}" : ""
-    def token_arg  = params.token ? "--token ${params.token}" : '' 
+    def token_arg  = params.token ? "--token ${params.token}" : ''
+    def local_mode_arg  = params.skip_upload ? "--local_mode" : '' 
     """
     # Set error handling to continue on failure for resilient processing
     set +e
@@ -40,18 +44,22 @@ process CHECK_DEPENDENCIES {
     CHECKDEPENDENCIES_EXIT_CODE=0
     ERROR_DETAILS=""
 
+    mkdir -p out
+
     main.py \
         --file_metadata ${file_metadata} \
         --analysis_metadata ${analysis_metadata} \
         --clinical_url ${params.clinical_url} \
         --file_manager_url ${params.file_manager_url} \
+        --default_jsons ${params.defaults} \
         --study_id  ${study_id} \
         ${token_arg} \
         ${sample_file} \
         ${specimen_file} \
         ${experiment_file} \
         ${read_group_file} \
-        ${workflow_file} 2> check_dependencies_errors.tmp
+        ${workflow_file} \
+        ${local_mode_arg} 2> check_dependencies_errors.tmp
 
     CHECKDEPENDENCIES_EXIT_CODE=\$?
 
@@ -60,8 +68,8 @@ process CHECK_DEPENDENCIES {
         ERROR_DETAILS=\$(cat "check_dependencies_errors.tmp" | egrep 'ValueError\\: *.' || cat "check_dependencies_errors.tmp")
 
         # Create empty output files if they don't exist due to failure
-        [ ! -f "relational_mapping.json" ] && echo '{}' > relational_mapping.json
-        [ ! -f "analysis_types.json" ] && echo '{}' > analysis_types.json
+        [ ! -f "out/relational_mapping.json" ] && echo '{}' > out/relational_mapping.json
+        [ ! -f "out/analysis_types.json" ] && echo '{}' > out/analysis_types.json
     fi
     
     # Create step-specific status file

@@ -36,17 +36,6 @@ def retrieve_category_id(clinical_url,study_id,token):
     else:
         raise ValueError('ERROR w/ %s : %s study\'s corresponding schema was not found ' % (url,study_id))
 
-    for cat_id in categories:
-        if study_id.lower() in cat_id['name'] or study_id.upper() in cat_id['name']:
-            return(str(cat_id["id"]))
-
-    for cat_id in categories:
-        if "prod_pcgl_schema" in cat_id['name']:
-            return(str(cat_id["id"]))
-
-    raise ValueError('ERROR w/ %s : %s study\'s corresponding schema was not found ' % (url,study_id))
-
-
 def check_existing_submission(category_id,clinical_url,study_id,token):
     print("Verifying existance of existing submission")
     #https://submission.pcgl-dev.cumulus.genomeinformatics.org/submission/category/1?onlyActive=true&organization=EXAMPLE-CA
@@ -177,8 +166,7 @@ def query_registered_data(token,clinical_url,category_id,entity,study_id,primary
                             }
                     ]
             }
-    print(url)
-    print(payload)
+
     try:
             response=requests.post(url,json=payload,headers=headers)
     except:
@@ -203,7 +191,7 @@ def verify_registered_data(token,clinical_url,category_id,entity,study_id,primar
             valB=analysis[entity].loc[ind,col]
 
             if valA!=valB:
-                comments.append("Field '%s' is not consistent for record %s in entity %s. Specified - %s vs Comitted - %s" % (col,analysis[entity].loc[ind,primary_key],entity,valA,valB))
+                comments.append("Field '%s' is not consistent for record %s in entity %s. Specified - %s vs Committed - %s" % (col,analysis[entity].loc[ind,primary_key],entity,valB,valA))
                 status.append(False)
         else:
             comments.append("New Field '%s' detected for existing record %s in entity %s. Contact PCGL Admin to perform this update seperately" % (col,analysis[entity].loc[ind,primary_key],entity))

@@ -107,17 +107,18 @@ def check_workflow_analysis(analysis,analysis_types):
       analysis['status']=False
       analysis['comments'].append("AnalysisType %s does not require workflow info, but workflow record found" % (analysis.get('analysis')["analysisType"].values.tolist()[0]))      
 
-def check_workflow_datatypes(analysis,analysis_types):
+def check_workflow_filetypes(analysis,analysis_types):
    analysisType=analysis.get('analysis')["analysisType"].values.tolist()[0]
 
    for ind in analysis.get('files').index.values.tolist():
-      if analysis.get('files').loc[ind,'fileType'] not in analysis_types[analysisType]['dataTypes']:
+      print(analysis_types[analysisType])
+      if analysis.get('files').loc[ind,'fileType'] not in analysis_types[analysisType]['fileTypes']:
          analysis['status']=False
          analysis['comments'].append("File %s of fileType %s is not accepted for analysisType %s. Allowed fileTypes are : %s" %  (
             analysis.get('files').loc[ind,'fileName'],
             analysis.get('files').loc[ind,'fileType'],
             analysisType,
-            ",".join(analysis_types[analysisType]['dataTypes'])
+            ",".join(analysis_types[analysisType]['fileTypes'])
             )
          )
 # def check_read_group_exists(analysis,analysisTypes,token,clinical_url,category_id,study_id):
@@ -193,10 +194,11 @@ def main(args):
    with open(args.analysis_types, 'r') as file:
       analysis_types = json.load(file)
 
-   category_id=retrieve_category_id(
-      args.clinical_url,
-      args.study_id
-   )
+   ## Commented out b/c not needed
+   # category_id=retrieve_category_id(
+   #    args.clinical_url,
+   #    args.study_id
+   # )
 
    analysis={
       "status":True,
@@ -226,8 +228,8 @@ def main(args):
    ###check_file_exists(analysis,args.data_directory) - file existence already checked in analysis_split 
    ###Check workflows map to correct analysisType
    check_workflow_analysis(analysis,analysis_types)
-   ###Check for datatypes
-   check_workflow_datatypes(analysis,analysis_types)
+   ###Check for filetypes
+   check_workflow_filetypes(analysis,analysis_types)
 
    #check_read_group_exists(analysis,analysis_types,args.token,args.clinical_url,category_id,args.study_id)
    ###If entity pre-registered check values - moved into submit clinical

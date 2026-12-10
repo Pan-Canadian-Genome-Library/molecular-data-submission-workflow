@@ -8,10 +8,10 @@ process VALIDATE_CLINICAL {
 
     input:
         //tuple val(meta), val(analysis), val(clinical), val(files), path(status_file), path(relational_mapping)
-        tuple val(meta), val(analysis), val(clinical), path(files), path(status_file), path(relational_mapping), path(analysis_types), path(data_directory)
+        tuple val(meta), val(analysis), val(clinical), path(files), val(organizational) , path(status_file)
 
     output:
-        tuple val(meta), val(analysis), val(clinical), path(files), path("*_validate_clinical_status.yml"), path(relational_mapping), path(analysis_types), path(data_directory), emit: status
+        tuple val(meta), val(analysis), val(clinical), path(files), val(organizational)  , path("*_validate_clinical_status.yml"), emit: status
         path "versions.yml", emit: versions
 
 
@@ -27,7 +27,7 @@ process VALIDATE_CLINICAL {
     def experiment_file = clinical.experiment!=null ? "--experiment_metadata ${clinical.experiment}" : ""
     def read_group_file = clinical.read_group!=null ? "--read_group_metadata ${clinical.read_group}" : ""
     def workflow_file = analysis.workflow!=null ? "--workflow_metadata ${analysis.workflow}" : ""
-    def data_directory_arg = data_directory!=[] ? "--data_directory ${data_directory}": ""
+    def data_directory_arg = organizational.data_directory!=[] ? "--data_directory ${organizational.data_directory}": ""
     """
     # Set error handling to continue on failure for resilient processing
     set +e
@@ -50,8 +50,8 @@ process VALIDATE_CLINICAL {
         ${data_directory_arg} \
         --file_metadata ${analysis.files} \
         --analysis_metadata ${analysis.analysis} \
-        --relational_mapping ${relational_mapping} \
-        --analysis_types ${analysis_types} \
+        --relational_mapping ${organizational.relational_mapping} \
+        --analysis_types ${organizational.analysis_types} \
         --clinical_url ${params.clinical_url} \
         --file_manager_url ${params.file_manager_url} \
         --study_id ${meta.study} 2>generation_errors.tmp

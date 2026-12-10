@@ -36,6 +36,7 @@ workflow PCGL {
     specimen_metadata // Spreadsheet from --specimen_metadata
     sample_metadata // Spreadsheet from --sample_metadata
     path_to_files_directory // file path to directory containing target files
+    path_to_defaults
 
     main:
 
@@ -50,7 +51,8 @@ workflow PCGL {
         experiment_metadata,
         specimen_metadata,
         sample_metadata,
-        path_to_files_directory
+        path_to_files_directory,
+        path_to_defaults
     )
 }
 /*
@@ -128,14 +130,17 @@ workflow {
     log.info "   - skip_upload: ${params.skip_upload}"
     log.info "   - allow_duplicates: ${params.allow_duplicates}"
     // Notify user if running in validation-only mode
+
     if (params.skip_upload) {
         log.info """
 ╔══════════════════════════════════════════════════════════════════════════════╗
-║                     🧪 VALIDATION-ONLY MODE ENABLED                          ║
-║         '--skip_upload' is enabled — no data will be submitted.              ║
-║         The workflow will perform local validation steps only.               ║
-║         To run a real submission, omit the '--skip_upload' flag              ║
-║         and provide a valid token via '--token'.                             ║
+║                       🧪 VALIDATION-ONLY MODE ENABLED                        ║
+║           '--skip_upload' is enabled — data will not be submitted.           ║
+║                  This includes both clinical and molecular.                  ║
+║      The workflow will perform local validation using local resources.       ║
+║        Please verify these resources are up to date with production.         ║
+║           To run a real submission, omit the '--skip_upload' flag            ║
+║                   and provide a valid token via '--token'.                   ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 """.stripIndent()
     }
@@ -197,7 +202,8 @@ Please fix the above issues and re-run the workflow.
         params.experiment_metadata ? channel.fromPath(params.experiment_metadata) : [],
         params.specimen_metadata ? channel.fromPath(params.specimen_metadata) : [],
         params.sample_metadata ? channel.fromPath(params.sample_metadata) : [],
-        params.path_to_files_directory ? channel.fromPath(params.path_to_files_directory) : []
+        params.path_to_files_directory ? channel.fromPath(params.path_to_files_directory) : [],
+        channel.fromPath(params.defaults)
     )
 
 }

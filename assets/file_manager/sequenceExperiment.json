@@ -1,0 +1,174 @@
+    {
+      "name": "sequenceExperiment",
+      "version": 3,
+      "createdAt": "2026-11-19T16:25:04.163711",
+      "options": {
+        "fileTypes": [
+          "BAM",
+          "FASTQ"
+        ],
+        "externalValidations": [
+          {
+            "jsonPath": "submitter_experiment_ids",
+            "url": "http://submission.submission.svc.cluster.local/validator/entity/experiment/field/submitter_experiment_id/exists?study={study}&value={value}"
+          }
+        ]
+      },
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "id": "analysisPayload",
+        "type": "object",
+        "definitions": {
+          "common": {
+            "md5": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{32}$"
+            },
+            "submitterId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9\\-\\._]{1,64}$"
+            },
+            "info": {
+              "type": "object"
+            }
+          },
+          "file": {
+            "fileType": {
+              "type": "string"
+            },
+            "fileData": {
+              "type": "object",
+              "required": [
+                "dataType",
+                "fileName",
+                "fileSize",
+                "fileType",
+                "fileAccess",
+                "fileMd5sum"
+              ],
+              "properties": {
+                "dataType": {
+                  "type": "string"
+                },
+                "fileName": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_\\.\\-\\[\\]\\(\\)]+$"
+                },
+                "fileSize": {
+                  "type": "integer",
+                  "min": 0
+                },
+                "fileAccess": {
+                  "type": "string",
+                  "enum": [
+                    "open",
+                    "controlled"
+                  ]
+                },
+                "fileType": {
+                  "$ref": "#/definitions/file/fileType"
+                },
+                "fileMd5sum": {
+                  "$ref": "#/definitions/common/md5"
+                },
+                "info": {
+                  "$ref": "#/definitions/common/info"
+                }
+              }
+            }
+          },
+          "analysisType": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "version": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "required": [
+          "studyId",
+          "analysisType",
+          "files",
+          "submitter_experiment_ids",
+          "submitter_analysis_id",
+          "data_category"
+        ],
+        "properties": {
+          "analysisId": {
+            "not": {}
+          },
+          "studyId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "analysisType": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/analysisType"
+              }
+            ]
+          },
+          "files": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/definitions/file/fileData"
+            }
+          },
+          "dataType": {
+            "not": {},
+            "enum": [
+              "Raw Sequencing Reads"
+            ],
+            "description": "Controlled Data Type list. Not populatable"
+          },
+          "data_category": {
+            "enum": [
+              "Genomics",
+              "Transcriptomics",
+              "Proteomics",
+              "Epigenomics",
+              "Imaging",
+              "Reference"
+            ],
+            "type": "string",
+            "description": ""
+          },
+          "submitter_analysis_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9\\-\\._]{1,64}$",
+            "description": "Unique identifier of the analysis within the study, assigned by the data provider."
+          },
+          "submitter_experiment_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9\\-\\._]{1,64}$"
+            },
+            "minItems": 1,
+            "description": "A list of Unique identifiers (min 1) for experiments within the study, assigned by the data provider.",
+            "uniqueItems": true
+          }
+        }
+      },
+      "fileTypes": [
+        "BAM",
+        "FASTQ"
+      ],
+      "externalValidations": [
+        {
+          "jsonPath": "submitter_experiment_ids",
+          "url": "http://submission.submission.svc.cluster.local/validator/entity/experiment/field/submitter_experiment_id/exists?study={study}&value={value}"
+        }
+      ]
+    }

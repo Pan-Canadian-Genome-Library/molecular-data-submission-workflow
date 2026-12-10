@@ -150,7 +150,7 @@ def verify_datatype(file_name,data_type_array,approved_data_types,analysis_type)
     ### Check each value is approved
     for data_type in data_type_array.split("|"):
         if data_type not in approved_data_types[analysis_type]:
-            return(None,f'ERROR: dataType \'{data_type}\' for  {file_name} is not an approved dataType for analysis_type {analysis_type}.')
+            return(None,f'ERROR: dataType \'{data_type}\' for file {file_name} is not an approved dataType for analysis_type \'{analysis_type}\'.')
             
     simplified_array=list(set(data_type_array.split("|")))
     simplified_array.sort()
