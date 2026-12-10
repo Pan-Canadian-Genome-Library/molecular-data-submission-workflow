@@ -280,12 +280,9 @@ Please fix the above issues and re-run the workflow.
             ]
         }.set{validated_analysis_channels}
 
-        ////validated_analysis_channels.subscribe{println "validated_analysis_channels: $it"}
         if (params.skip_upload){
-            //validated_analysis_channels.subscribe{println "${it}"}
 
             LECTERN_VALIDATE(validated_analysis_channels)
-            ////LECTERN_VALIDATE.out.status.subscribe{println "LECTERN_VALIDATE: $it"}
             //Update channel status based on CLINICAL_SUBMISSION outcome
             LECTERN_VALIDATE.out.status.map{
                 meta, analysis, clinical , files, organizational , status_file ->

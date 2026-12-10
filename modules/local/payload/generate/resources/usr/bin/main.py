@@ -156,6 +156,70 @@ def verify_datatype(file_name,data_type_array,approved_data_types,analysis_type)
     simplified_array.sort()
     return("|".join(simplified_array),None)
 
+def experiment_submitter_id_to_pcgl_ids(submitter_ids,clinical_url,study,token,skip_ids):
+    """
+    First query for categoryId followed by querying for PCGL ids using submitter IDs
+    """
+
+    headers = {
+        "accept": "application/json",
+        "Authorization": "Bearer %s" % token,
+        "Content-Type": "application/json",
+    }
+
+    payload = {
+        "op": "and",
+        "content": [
+            {
+                "op": "in",
+                "content": {
+                    "fieldName": "submitter_experiment_id",
+                    "value": submitter_ids,
+                },
+            }
+        ],
+    }
+    study_url="%s/study/%s" % (clinical_url,study)
+    pcgl_ids=[]
+    if not skip_ids:
+        try:
+            study_response = requests.get(study_url)
+
+            if study_response.status_code!=200:
+                raise SystemExit(f"Server response {study_response.status_code}")
+            if study_response.json()["categoryId"]==None:
+                raise SystemExit(f"PCGL Study {study} does not have a categoryId yet")
+
+            categoryId=study_response.json()["categoryId"]
+        except:   
+                raise SystemExit(f"Unable to fetch for PCGL Study {study} for PCGL ID query")
+
+        query_url="%s/data/category/%s/organization/%s/query?entityName=experiment" % (clinical_url,categoryId,study)
+
+        try:
+            query_response = requests.post(query_url, headers=headers, json=payload)
+
+            if query_response.status_code!=200:
+                raise SystemExit(f"Unable to fetch PCGL ids for records {",".join(submitter_ids)} : {query_response.status_code}")
+            
+            for record in query_response.json()['records']:
+                pcgl_ids.append(
+                    record['data']['pcgl_experiment_id']
+                )
+
+            if len(pcgl_ids)!=len(submitter_ids):
+                raise SystemExit(f"Experiment records length does not match returned PCGL Id for record. Submitter IDs: {",".join(submitter_ids)}")
+            else:
+                return(pcgl_ids)
+        except:   
+                raise SystemExit(f"Unable to fetch PCGL ids for record {",".join(submitter_ids)}%s")
+    else:
+        for count in range(0,len(submitter_ids)):
+            pcgl_ids.append('MOCK_EXPERIMENT_ID_%s' % (count))
+
+        return(pcgl_ids)
+
+
 def retrieve_data_types(file_manager_url,analysis_type,default_data_types):
 
     if not file_manager_url:
@@ -204,7 +268,11 @@ def main():
     parser.add_argument('--workflow-meta', help='Path to workflow metadata (TSV or CSV)')
     parser.add_argument('--data-files', nargs='*', help='Paths to data files')
     parser.add_argument('--output', '-o', required=True, help='Output JSON file path')
+    parser.add_argument('--clinical_url', '-c', required=False, help='Clinical URL')
+    parser.add_argument('--token', '-t', required=False, help='Token to fetch clinical data')
     parser.add_argument('--url', '-u', required=False,default=False, help='File manager URL to query')
+    parser.add_argument('--skip-ids', '-s', required=False,default=False, help='For use on local mode, skips ID mapping',action='store_true')
+
     
     args = parser.parse_args()
     
@@ -326,7 +394,17 @@ def main():
                 "workflow_url": workflow_metadata.get("workflow_url", None),
                 "workflow_version": workflow_metadata.get("workflow_version", None)
             }
-    
+
+    # Add mapping for PCGL IDs based on submitter IDs
+    payload['pcgl_experiment_ids']=experiment_submitter_id_to_pcgl_ids(
+        payload["submitter_experiment_ids"],
+        args.clinical_url,
+        payload["studyId"],
+        args.token,
+        args.skip_ids
+        )
+
+
     # Write payload to JSON file
     with open(args.output, "w") as f:
         json.dump(payload, f, indent=2)
